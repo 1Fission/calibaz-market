@@ -373,7 +373,9 @@ app.post("/webhook", async (req, res) => {
             await sendMessage(chatId, "No listings found for @" + msUser + " yet. Tap Become a Vendor to start selling.");
           } else {
             const msIds = msProds.map(p => p.id);
-            const msDeals = await dealsCollection.find({ productId: { $in: msIds } }).toArray();
+            const msDealsP = await dealsCollection.find({ productId: { $in: msIds } }).toArray();
+        const msDealsR = await dealsCollection.find({ isRequest: true, vendorHandle: new RegExp("^@?" + msUser + "$", "i") }).toArray();
+        const msDeals = msDealsP.concat(msDealsR);
             const msRts = await ratingsCollection.find({ vendor: msUser }).toArray();
             const msAvg = msRts.length ? (msRts.reduce((a, r) => a + r.stars, 0) / msRts.length).toFixed(1) : null;
             let msShares = 0;
@@ -385,6 +387,7 @@ app.post("/webhook", async (req, res) => {
             msOut.push("Deals: " + msDeals.length + " (open " + msCount("open") + " · completed " + msCount("completed") + " · closed " + msCount("closed") + ")");
             msOut.push("Payments confirmed: " + msDeals.filter(d => d.paid).length);
             msOut.push("Buyers who chatted: " + msBuyers);
+        msOut.push("Item requests received: " + msDealsR.length);
             msOut.push("Rating: " + (msAvg ? "⭐ " + msAvg + " (" + msRts.length + (msRts.length === 1 ? " rating)" : " ratings)") : "none yet"));
             msOut.push("Times your listings were shared: " + msShares);
             try {
