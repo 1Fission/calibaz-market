@@ -841,9 +841,10 @@ app.post("/webhook", async (req, res) => {
       if (!ADMIN_IDS.includes(update.message.from.id)) {
         await sendMessage(chatId, "You're not authorized to use this command.");
       } else {
-        const [id, category] = text.replace("/setcategory", "").split("|").map(s => s.trim());
+        const [id, categoryRaw] = text.replace("/setcategory", "").split("|").map(s => s.trim());
+        const category = resolveCategory(categoryRaw);
         if (!id || !category) {
-          await sendMessage(chatId, "Format:\n/setcategory <id> | Category name");
+          await sendMessage(chatId, "Format:\n/setcategory <id> | Category name or number\n\n" + categoryListText());
         } else {
           const r = await productsCollection.updateOne({ id }, { $set: { category } });
           await sendMessage(chatId, r.matchedCount ? "Category updated." : "No product found with that id.");
@@ -1020,7 +1021,8 @@ app.post("/webhook", async (req, res) => {
         const ep = text.replace("/editproduct", "").split("|").map(x => x.trim());
         const epId = ep[0];
         const epField = (ep[1] || "").toLowerCase();
-        const epValue = ep.slice(2).join(" | ");
+        const epValueRaw = ep.slice(2).join(" | ");
+        const epValue = epField === "category" ? resolveCategory(epValueRaw) : epValueRaw;
         const fieldMap = { name: "name", price: "price", description: "description", vendorname: "vendorName", category: "category", discount: "discount" };
         if (!epId || !epField || (epField !== "photo" && !epValue)) {
           await sendMessage(chatId, "Format:\n/editproduct <id> | field | new value\n\nFields: name, price, description, vendorname, category, discount\n\nTo change the photo, send the new photo with this caption:\n/editproduct <id> | photo");
@@ -1207,7 +1209,16 @@ if (text === "/becomevendor" || text === "/start become_vendor" || text.startsWi
           "/addcollection Fashion & Apparel | Cap Collection | Caps in many colours | janedoe | Jane's Wears",
           "Then send up to 10 photos, each captioned like: Red Cap | 20  and finish with /done.",
           "",
-          "Find IDs:",
+          "Category numbers:",
+            "/categories (shows the list)",
+            "In /addproduct and /addcollection you can type the category number instead of the name, e.g. /addproduct 8 | Black Hoodie | 5000 | Warm cotton hoodie | janedoe | Jane's Wears",
+            "",
+            "Change slides in a collection (max 10):",
+            "/additem 1234567890123 (then send photos captioned Item Name | Price, finish with /done. Nothing is re-posted to the channel)",
+            "/removeitem 1234567890123 (shows the numbered slides)",
+            "/removeitem 1234567890123 | 3 (removes slide 3)",
+            "",
+            "Find IDs:",
           "/listproducts",
           "/listproducts janedoe",
           "",
@@ -1217,6 +1228,7 @@ if (text === "/becomevendor" || text === "/start become_vendor" || text.startsWi
           "",
           "Move to another category:",
           "/setcategory 1234567890123 | Home & Lifestyle",
+            "(the category can also be its number, e.g. /setcategory 1234567890123 | 9. Same in /editproduct with the category field)",
           "",
           "Remove:",
           "/removeproduct 1234567890123",
