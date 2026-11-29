@@ -45,6 +45,8 @@ const CATEGORIES = [
   "Automobile & Related Products"
 ];
 const LAND_HOUSING_INDEX = CATEGORIES.indexOf("Land & Housing");
+const resolveCategory = (c) => { const t = String(c || "").trim(); return /^\d+$/.test(t) && +t >= 1 && +t <= CATEGORIES.length ? CATEGORIES[+t - 1] : t; };
+const categoryListText = () => CATEGORIES.map((c, i) => (i + 1) + ". " + c).join("\n");
 
 const { MongoClient } = require("mongodb");
 const MONGO_URI = process.env.MONGO_URI;
@@ -974,6 +976,10 @@ app.post("/webhook", async (req, res) => {
       }
     }
 
+    if (text === "/categories") {
+      await sendMessage(chatId, "Category numbers:\n\n" + categoryListText());
+      res.sendStatus(200); return;
+    }
     if (text.startsWith("/additem") || text.startsWith("/removeitem")) {
       if (!ADMIN_IDS.includes(update.message.from.id)) {
         await sendMessage(chatId, "You're not authorized to use this command.");
@@ -1270,9 +1276,10 @@ if (text === "/becomevendor" || text === "/start become_vendor" || text.startsWi
       } else {
         const cp = text.replace("/addcollection", "").split("|").map(x => x.trim());
         if (cp.length < 5) {
-          await sendMessage(chatId, "Format:\n/addcollection Category | Collection Title | Description | vendorusername | Vendor Display Name\n\nThen send up to 10 photos, each captioned:\nItem Name | Price");
+          await sendMessage(chatId, "Format:\n/addcollection Category | Collection Title | Description | vendorusername | Vendor Display Name\n\nCategory can be a number or the full name:\n" + categoryListText() + "\n\nThen send up to 10 photos, each captioned:\nItem Name | Price");
         } else {
-          const [category, name, description, vendor, vendorName] = cp;
+          const [categoryRaw, name, description, vendor, vendorName] = cp;
+          const category = resolveCategory(categoryRaw);
           const force = (cp[5] || "").toLowerCase() === "force";
           const handle = (vendor || "").replace("@", "").toLowerCase();
           const started = handle ? await usersCollection.findOne({ username: handle }) : null;
@@ -1297,10 +1304,11 @@ if (text === "/becomevendor" || text === "/start become_vendor" || text.startsWi
         const parts = text.replace("/addproduct", "").split("|").map(p => p.trim());
         if (parts.length < 6) {
           await sendMessage(chatId,
-            "Format:\n/addproduct Category | Name | Price | Description | vendorusername | Vendor Display Name"
+            "Format:\n/addproduct Category | Name | Price | Description | vendorusername | Vendor Display Name\n\nCategory can be a number or the full name:\n" + categoryListText()
           );
         } else {
-          const [category, name, price, description, vendor, vendorName] = parts;
+          const [categoryRaw, name, price, description, vendor, vendorName] = parts;
+          const category = resolveCategory(categoryRaw);
           const force = (parts[6] || "").toLowerCase() === "force";
           const handle = (vendor || "").replace("@", "").toLowerCase();
           const started = handle ? await usersCollection.findOne({ username: handle }) : null;
