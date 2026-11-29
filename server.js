@@ -127,7 +127,7 @@ app.post("/webhook", async (req, res) => {
               await sendMessage(chatId, "No items were added. Collection ID " + col.id + " is empty, remove it with /removeproduct " + col.id);
             } else {
               await sendMessage(chatId, "Collection saved ✅ " + citems.length + " item(s). ID: " + col.id);
-              if (cdoc.category !== "Test Items (Admin Only)") {
+              if (cdoc.category !== "Test Items (Admin Only)" && !col.reopened) {
                 try {
                   const cesc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
                   const clines = citems.map(i => "• " + cesc(String(i.name).slice(0, 40)) + " - " + cesc(/^\d+$/.test(String(i.price).trim()) ? i.price + " Stars" : String(i.price).slice(0, 30))).join("\n");
@@ -172,7 +172,7 @@ app.post("/webhook", async (req, res) => {
               if (cn >= 10) {
                 PENDING_COLLECTIONS.delete(fromUser.id);
                 await sendMessage(chatId, "Item 10/10 added. Send /done to finish ✅");
-                PENDING_COLLECTIONS.set(fromUser.id, { id: col.id, exp: Date.now() + 5 * 60 * 1000 });
+                PENDING_COLLECTIONS.set(fromUser.id, { id: col.id, exp: Date.now() + 5 * 60 * 1000, reopened: col.reopened });
               } else {
                 await sendMessage(chatId, "Item " + cn + "/10 added: " + cparts[0] + " - " + cparts[1] + "\nSend the next photo or /done.");
               }
@@ -974,6 +974,39 @@ app.post("/webhook", async (req, res) => {
       }
     }
 
+    if (text.startsWith("/additem") || text.startsWith("/removeitem")) {
+      if (!ADMIN_IDS.includes(update.message.from.id)) {
+        await sendMessage(chatId, "You're not authorized to use this command.");
+      } else if (text.startsWith("/additem")) {
+        const aiId = text.replace("/additem", "").trim();
+        const aiDoc = aiId ? await productsCollection.findOne({ id: aiId, collection: true }) : null;
+        if (!aiDoc) {
+          await sendMessage(chatId, "Format:\n/additem <collection id>\n\nGet ids from /listproducts");
+        } else if ((aiDoc.items || []).length >= 10) {
+          await sendMessage(chatId, "This collection already has 10 items. Remove one first with /removeitem " + aiId);
+        } else {
+          PENDING_COLLECTIONS.set(update.message.from.id, { id: aiId, exp: Date.now() + 20 * 60 * 1000, reopened: true });
+          await sendMessage(chatId, "Adding to: " + aiDoc.name + " (" + (aiDoc.items || []).length + "/10)\n\n📸 Send photos one by one, each captioned:\nItem Name | Price\n\nSend /done when finished.");
+        }
+      } else {
+        const riParts = text.replace("/removeitem", "").split("|").map(x => x.trim());
+        const riDoc = riParts[0] ? await productsCollection.findOne({ id: riParts[0], collection: true }) : null;
+        if (!riDoc) {
+          await sendMessage(chatId, "Format:\n/removeitem <collection id> | item number\n\nGet ids from /listproducts");
+        } else {
+          const riItems = riDoc.items || [];
+          const riN = parseInt(riParts[1], 10);
+          if (!riParts[1] || !(riN >= 1 && riN <= riItems.length)) {
+            await sendMessage(chatId, "Items in " + riDoc.name + ":\n\n" + riItems.map((it, i) => (i + 1) + ". " + it.name + " - " + it.price).join("\n") + "\n\nTo remove one:\n/removeitem " + riDoc.id + " | number");
+          } else {
+            riItems.splice(riN - 1, 1);
+            await productsCollection.updateOne({ id: riDoc.id }, { $set: { items: riItems, images: riItems.map(it => it.image), image: riItems.length ? riItems[0].image : null } });
+            await sendMessage(chatId, "Removed item " + riN + ". " + riItems.length + " item(s) left.");
+          }
+        }
+      }
+      res.sendStatus(200); return;
+    }
     if (text.startsWith("/editproduct")) {
       if (!ADMIN_IDS.includes(update.message.from.id)) {
         await sendMessage(chatId, "You're not authorized to use this command.");
